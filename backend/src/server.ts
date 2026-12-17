@@ -9,9 +9,7 @@ import cookieParser from "cookie-parser";
 import { helmetMiddleware } from "./middlewares/helmet.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.js";
 import { connectRedis, disconnectRedis, redisClient } from "./config/redis.js";
-// import { connectToRabbitMQ } from "./config/rabbitmq.js";
-// import { startApplicationWorker1 } from "./workers/applicationWorker1.js";
-// import { startApplicationWorker2 } from "./workers/applicationWorker2.js";
+
 import authRouter from "./routes/authRoutes.js";
 import campaignRouter from "./routes/campaignRoutes.js";
 import campusRouter from "./routes/campusRoutes.js";
@@ -34,7 +32,7 @@ import healthRouter from "./routes/healthRoutes.js";
 // Express Application
 const app = express();
 
-// Security headers
+// Security Headers
 app.use(helmetMiddleware);
 
 // CORS Configuration
@@ -42,15 +40,14 @@ const allowedOrigins = (process.env.CORS_ORIGINS || "").split(",").map((origin) 
 
 const corsOptions: CorsOptions = {
     origin: (origin, callback) => {
-        // Allow requests without an Origin header
         if (!origin) {
             return callback(null, true);
         }
-        // Check trusted origins
+
         if (allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
-        // Deny browser CORS permission
+
         return callback(null, false);
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -77,7 +74,6 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 }
 
 let server: ReturnType<typeof app.listen> | undefined;
-
 let isShuttingDown = false;
 
 // Application Startup
@@ -93,27 +89,7 @@ async function startServer(): Promise<void> {
 
         if (isShuttingDown) return;
 
-        // 3. Connect RabbitMQ and initialize queue topology
-        const rabbitMQURI: string | undefined = process.env.RABBITMQ_URL as string | undefined;
-
-        if (!rabbitMQURI) {
-            await shutdown("RABBITMQ_URL_FAILURE", 1);
-            return;
-        }
-        
-        // await connectToRabbitMQ(rabbitMQURI);
-
-        if (isShuttingDown) return;
-
-        // 4. Start Submit Application Worker
-        // await Promise.all([
-        //     startApplicationWorker1(),
-        //     startApplicationWorker2()
-        // ]);
-
-        if (isShuttingDown) return;
-
-        // 5. Redis-backed global rate limiter
+        // 3. Configure global Redis-backed rate limiter
         const globalRateLimiter = rateLimit({
             windowMs: 15 * 60 * 1000,
             limit: 1000,
@@ -126,19 +102,18 @@ async function startServer(): Promise<void> {
             statusCode: 429,
             store: new RedisStore({
                 sendCommand: (command: string, ...args: string[]) => redisClient.call(command, ...args) as Promise<RedisReply>,
-                prefix: "hypedin-payments:rate-limit:"
+                prefix: "hypedin-org:rate-limit:"
             })
         });
 
-        // 6. Register global rate limiter
+        // 4. Register Global Rate Limiter
         app.use(globalRateLimiter);
 
-        // 7. Request body parsing
-        // Parse request bodies only after rate limiting.
+        // 5. Request Body Parsing
         app.use(express.json({ limit: "10mb" }));
         app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
-        // Register Routers
+        // 6. Register API Routes
         app.use("/api/v1/auth", authRouter);
         app.use("/api/v1/campaigns", campaignRouter);
         app.use("/api/v1/campuses", campusRouter);
@@ -158,7 +133,7 @@ async function startServer(): Promise<void> {
 
         if (isShuttingDown) return;
 
-        // 8. Start HTTP server
+        // 7. Start HTTP Server
         server = app.listen(PORT, () => {
             console.info(`[Application Service] Running on port ${PORT}`);
         });
@@ -207,13 +182,12 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
         console.error("[Application Service] HTTP shutdown failed:", error);
     }
 
-    // 2. Cleanup dependencies in the correct order
+    // 2. Disconnect Dependencies
     const cleanupTasks = [
         { name: "Redis", cleanup: disconnectRedis },
         { name: "MongoDB", cleanup: disconnectDatabase }
     ];
 
-    // Attempt every cleanup even if one fails
     for (const task of cleanupTasks) {
         try {
             await task.cleanup();
@@ -231,6 +205,7 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
     } else {
         console.info("[Application Service] Shutdown completed successfully");
     }
+
     process.exitCode = shutdownFailed ? 1 : exitCode;
 }
 

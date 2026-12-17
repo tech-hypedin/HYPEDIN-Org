@@ -1,0 +1,196 @@
+
+services:
+
+  # ==================================
+  # FRONTEND
+  # ==================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /api
+
+    container_name: hypedin-org-frontend
+    restart: unless-stopped
+
+    expose:
+      - "3000"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    networks:
+      - app-network
+      - proxy-network
+
+
+  # ==================================
+  # BACKEND
+  # ==================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    container_name: hypedin-org-backend
+    restart: unless-stopped
+
+    env_file:
+      - ./backend/.env
+
+    environment:
+      PORT: 3002
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/hypedin_org
+      REDIS_URL: redis://redis:6379
+
+    expose:
+      - "3002"
+
+    volumes:
+      - uploads_data:/app/uploads
+
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3002/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+    networks:
+      - app-network
+      - proxy-network
+
+
+  # ==================================
+  # MONGODB
+  # ==================================
+  mongo:
+    image: mongo:8.0
+
+    container_name: hypedin-org-mongo
+    restart: unless-stopped
+
+    volumes:
+      - mongodb_data:/data/db
+
+    expose:
+      - "27017"
+
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "db.adminCommand('ping').ok"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    networks:
+      - app-network
+
+
+  # ==================================
+  # MONGODB DASHBOARD
+  # ==================================
+  mongo-dashboard:
+    image: mongo-express:1.0.2-20-alpine
+
+    container_name: hypedin-org-mongo-dashboard
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8085:8081"
+
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/hypedin_org
+
+      ME_CONFIG_BASICAUTH_ENABLED: "true"
+      ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_DASHBOARD_USERNAME}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_DASHBOARD_PASSWORD}
+
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+    networks:
+      - app-network
+
+
+  # ==================================
+  # REDIS
+  # ==================================
+  redis:
+    image: redis:7-alpine
+
+    container_name: hypedin-org-redis
+    restart: unless-stopped
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+
+    volumes:
+      - redis_data:/data
+
+    expose:
+      - "6379"
+
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - app-network
+
+
+# ==================================
+# PERSISTENT VOLUMES
+# ==================================
+volumes:
+
+  mongodb_data:
+    name: hypedin-org-mongodb-data
+
+  redis_data:
+    name: hypedin-org-redis-data
+
+  uploads_data:
+    name: hypedin-org-uploads-data
+
+
+# ==================================
+# NETWORKS
+# ==================================
+networks:
+
+  # Private application network
+  app-network:
+    name: hypedin-org-network
+    driver: bridge
+
+  # Existing centralized Nginx network
+  proxy-network:
+    external: true
+    name: main

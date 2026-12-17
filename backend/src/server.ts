@@ -29,6 +29,8 @@ import registrationRoutes from "./routes/registrationRoutes.js";
 import publicRoutes from "./routes/publicRoutes.js";
 import liveOpsRoutes from "./routes/liveOpsRoutes.js";
 
+import healthRouter from "./routes/healthRoutes.js";
+
 // Express Application
 const app = express();
 
@@ -60,6 +62,9 @@ const corsOptions: CorsOptions = {
 };
 
 app.use(cors(corsOptions));
+
+// Health Check Routes
+app.use("/health", healthRouter);
 
 // Cookie Parser
 app.use(cookieParser());

@@ -43,7 +43,7 @@ services:
     environment:
       PORT: 3002
       NODE_ENV: production
-      MONGODB_URI: mongodb://mongo:27017/hypedin_org
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongo:27017/hypedin_org?authSource=admin
       REDIS_URL: redis://redis:6379
 
     expose:
@@ -83,6 +83,12 @@ services:
     container_name: hypedin-org-mongo
     restart: unless-stopped
 
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+
+    command: ["mongod", "--auth"]
+
     volumes:
       - mongodb_data:/data/db
 
@@ -94,6 +100,12 @@ services:
         - CMD
         - mongosh
         - --quiet
+        - --username
+        - ${MONGO_ROOT_USERNAME}
+        - --password
+        - ${MONGO_ROOT_PASSWORD}
+        - --authenticationDatabase
+        - admin
         - --eval
         - "db.adminCommand('ping').ok"
       interval: 10s
@@ -118,7 +130,8 @@ services:
       - "127.0.0.1:8085:8081"
 
     environment:
-      ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/hypedin_org
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongo:27017/hypedin_org?authSource=admin
+
       ME_CONFIG_BASICAUTH_ENABLED: "true"
       ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_DASHBOARD_USERNAME}
       ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_DASHBOARD_PASSWORD}

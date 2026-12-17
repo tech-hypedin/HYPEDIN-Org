@@ -119,7 +119,6 @@ services:
 
     environment:
       ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/hypedin_org
-
       ME_CONFIG_BASICAUTH_ENABLED: "true"
       ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_DASHBOARD_USERNAME}
       ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_DASHBOARD_PASSWORD}
@@ -193,4 +192,4 @@ networks:
   # Existing centralized Nginx network
   proxy-network:
     external: true
-    name: main
+    name: hypedin-main-network

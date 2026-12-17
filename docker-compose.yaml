@@ -1,9 +1,5 @@
-
 services:
-
-  # ==================================
   # FRONTEND
-  # ==================================
   frontend:
     build:
       context: ./frontend
@@ -25,10 +21,7 @@ services:
       - app-network
       - proxy-network
 
-
-  # ==================================
   # BACKEND
-  # ==================================
   backend:
     build:
       context: ./backend
@@ -44,7 +37,7 @@ services:
       PORT: 3002
       NODE_ENV: production
       MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongo:27017/hypedin_org?authSource=admin
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://${REDIS_USERNAME}:${REDIS_PASSWORD}@redis:6379
 
     expose:
       - "3002"
@@ -73,13 +66,9 @@ services:
       - app-network
       - proxy-network
 
-
-  # ==================================
   # MONGODB
-  # ==================================
   mongo:
     image: mongo:8.0
-
     container_name: hypedin-org-mongo
     restart: unless-stopped
 
@@ -116,13 +105,9 @@ services:
     networks:
       - app-network
 
-
-  # ==================================
   # MONGODB DASHBOARD
-  # ==================================
   mongo-dashboard:
-    image: mongo-express:1.0.2-20-alpine
-
+    image: mongo-express:1.0.2-20-alpine3.19
     container_name: hypedin-org-mongo-dashboard
     restart: unless-stopped
 
@@ -131,7 +116,6 @@ services:
 
     environment:
       ME_CONFIG_MONGODB_URL: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongo:27017/hypedin_org?authSource=admin
-
       ME_CONFIG_BASICAUTH_ENABLED: "true"
       ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_DASHBOARD_USERNAME}
       ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_DASHBOARD_PASSWORD}
@@ -143,20 +127,23 @@ services:
     networks:
       - app-network
 
-
-  # ==================================
   # REDIS
-  # ==================================
   redis:
     image: redis:7-alpine
-
     container_name: hypedin-org-redis
     restart: unless-stopped
 
+    environment:
+      REDIS_USERNAME: ${REDIS_USERNAME}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+    entrypoint: ["/bin/sh", "-c"]
+
     command:
-      - redis-server
-      - --appendonly
-      - "yes"
+      - |
+        printf 'user default off\nuser %s on >%s ~* &* +@all\n' "$$REDIS_USERNAME" "$$REDIS_PASSWORD" > /tmp/users.acl
+        chmod 600 /tmp/users.acl
+        exec redis-server --appendonly yes --aclfile /tmp/users.acl
 
     volumes:
       - redis_data:/data
@@ -166,9 +153,8 @@ services:
 
     healthcheck:
       test:
-        - CMD
-        - redis-cli
-        - ping
+        - CMD-SHELL
+        - REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli --user "$$REDIS_USERNAME" ping | grep -q PONG
       interval: 10s
       timeout: 5s
       retries: 5
@@ -176,10 +162,7 @@ services:
     networks:
       - app-network
 
-
-# ==================================
 # PERSISTENT VOLUMES
-# ==================================
 volumes:
 
   mongodb_data:
@@ -191,18 +174,13 @@ volumes:
   uploads_data:
     name: hypedin-org-uploads-data
 
-
-# ==================================
 # NETWORKS
-# ==================================
 networks:
 
-  # Private application network
   app-network:
     name: hypedin-org-network
     driver: bridge
 
-  # Existing centralized Nginx network
   proxy-network:
     external: true
     name: hypedin-main-network

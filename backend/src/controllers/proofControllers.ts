@@ -110,7 +110,7 @@ export const getProofFile = async (req: Request, res: Response): Promise<void> =
       if (!ctx || !event || !(await getFieldEventAccess(ctx, event)).hasAccess) return notFound();
     }
 
-    sendProofFile(res, proof);
+    await sendProofFile(res, proof);
   } catch (error) {
     handleControllerError(res, "Proof file", error);
   }

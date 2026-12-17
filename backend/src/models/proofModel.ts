@@ -45,8 +45,9 @@ export interface IProof extends Document {
   assignment?: Types.ObjectId; // the uploader's crew booking (field uploads)
   uploadedBy: Types.ObjectId; // User
   type: ProofType;
-  fileUrl: string; // where the file can be viewed
-  storageKey: string; // where it's stored (path / bucket key), used to delete it
+  fileUrl: string; // the app's address for the file: /api/v1/proofs/<id>/file (checks login, then streams it from Drive)
+  driveFileId: string; // Google Drive file id, used to read and delete it
+  driveLink: string; // Google Drive link to open it in Drive
   fileName: string; // original name from the phone
   mimeType: string;
   size: number; // bytes
@@ -84,7 +85,8 @@ const proofSchema = new Schema<IProof>(
     uploadedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     type: { type: String, enum: PROOF_TYPES, required: true },
     fileUrl: { type: String, required: true, trim: true },
-    storageKey: { type: String, required: true, trim: true },
+    driveFileId: { type: String, required: true, trim: true },
+    driveLink: { type: String, required: true, trim: true },
     fileName: { type: String, required: true, trim: true },
     mimeType: { type: String, required: true, trim: true },
     size: { type: Number, required: true, min: 1 },

@@ -9,7 +9,7 @@ import ProofModel, {
   type ProofType,
 } from "../models/proofModel.js";
 import type { IEvent } from "../models/eventModel.js";
-import { discardTempFile, fileMatchesType, newStorageKey, openStoredFile, storeFile, deleteStoredFile } from "./fileStorage.js";
+import { discardTempFile, fileMatchesType, newStoragePath, openStoredFile, storeFile, deleteStoredFile, type StoredFile } from "./fileStorage.js";
 import { nonEmptyString, parseNumberInRange } from "./requestHelpers.js";
 
 export interface ProofSummary {
@@ -56,8 +56,7 @@ export const createProofFromUpload = async (
   const file = req.file;
   if (!file) return { status: 400, body: { message: "Attach a file in the \"file\" field" } };
 
-  let stored = false;
-  const storageKey = newStorageKey("proofs", file.mimetype);
+  let stored: StoredFile | null = null; // set once the file is in Drive, so it can be removed if saving the record fails
 
   try {
     const body = req.body ?? {};
@@ -89,8 +88,7 @@ export const createProofFromUpload = async (
     }
 
     const _id = new Types.ObjectId();
-    await storeFile(file.path, storageKey);
-    stored = true;
+    stored = await storeFile(file.path, newStoragePath("proofs", file.mimetype), file.mimetype);
 
     const proof = await ProofModel.create({
       _id,
@@ -100,7 +98,8 @@ export const createProofFromUpload = async (
       uploadedBy: req.user!.userId,
       type,
       fileUrl: `/api/v1/proofs/${_id.toString()}/file`,
-      storageKey,
+      driveFileId: stored.fileId,
+      driveLink: stored.link,
       fileName: (file.originalname || "upload").slice(0, 200),
       mimeType: file.mimetype,
       size: file.size,
@@ -111,7 +110,7 @@ export const createProofFromUpload = async (
 
     return { status: 201, body: { message: "Proof uploaded", proof } };
   } catch (error) {
-    if (stored) await deleteStoredFile(storageKey).catch(() => undefined);
+    if (stored) await deleteStoredFile(stored.fileId).catch(() => undefined);
     throw error;
   } finally {
     await discardTempFile(file.path);
@@ -119,7 +118,16 @@ export const createProofFromUpload = async (
 };
 
 // Sends a proof's file to the browser (after the caller has checked access)
-export const sendProofFile = (res: Response, proof: IProof): void => {
+export const sendProofFile = async (res: Response, proof: IProof): Promise<void> => {
+  let stream;
+  try {
+    stream = await openStoredFile(proof.driveFileId);
+  } catch (error) {
+    console.error("Open proof file:", error instanceof Error ? error.message : error);
+    res.status(404).json({ message: "File not found" });
+    return;
+  }
+
   const safeName = proof.fileName.replace(/[^\w.\- ]/g, "_");
   res.setHeader("Content-Type", proof.mimeType);
   res.setHeader("Content-Length", String(proof.size));
@@ -128,16 +136,12 @@ export const sendProofFile = (res: Response, proof: IProof): void => {
   // Lets the frontend (another port / subdomain of the same site) show it in <img>
   res.setHeader("Cross-Origin-Resource-Policy", "same-site");
 
-  const stream = openStoredFile(proof.storageKey);
-  stream.on("error", () => {
-    if (!res.headersSent) res.status(404).json({ message: "File not found" });
-    else res.end();
-  });
+  stream.on("error", () => res.end());
   stream.pipe(res);
 };
 
 // Removes a proof and its file
 export const deleteProof = async (proof: IProof): Promise<void> => {
   await proof.deleteOne();
-  await deleteStoredFile(proof.storageKey).catch((error) => console.error("Delete proof file:", error));
+  await deleteStoredFile(proof.driveFileId).catch((error) => console.error("Delete proof file:", error));
 };

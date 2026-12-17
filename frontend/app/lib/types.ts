@@ -582,6 +582,7 @@ export interface Proof {
   uploadedBy: UserSummary & { role?: UserRole };
   type: ProofType;
   fileUrl: string; // "/api/v1/proofs/<id>/file"
+  driveLink?: string; // Google Drive link (opens only for accounts the Drive folder is shared with)
   fileName: string;
   mimeType: string;
   size: number;

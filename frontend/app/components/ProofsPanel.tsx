@@ -229,6 +229,11 @@ export default function ProofsPanel({ event, onSummaryChange }: { event: Campaig
                 {p.uploadedBy?.name ?? "—"} • {formatDateTime(p.capturedAt ?? p.createdAt)}
               </p>
               {p.status === "Rejected" && p.rejectReason && <p className="mt-1 text-[11px] text-red-400">{p.rejectReason}</p>}
+              {p.driveLink && (
+                <a href={p.driveLink} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] font-semibold text-muted hover:text-text">
+                  Open in Google Drive ↗
+                </a>
+              )}
 
               {!locked && (
                 <div className="mt-2 flex flex-wrap gap-1.5">

@@ -13,6 +13,7 @@ build/
 
 # Uploaded proof photos, videos and documents (UPLOAD_DIR, default ./uploads)
 uploads/
+scripts/getRefreshToken.ts
 
 # Payout CSV exports and other generated files
 *.csv
